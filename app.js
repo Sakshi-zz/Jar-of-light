@@ -1189,8 +1189,15 @@
     giftLinkModal.classList.add('show');
     giftLinkModal.setAttribute('aria-hidden', 'false');
 
-    currentGiftEncoded = await encodeGift(currentGiftPayload);
-    updateGiftLinkView();
+    try {
+      currentGiftEncoded = await encodeGift(currentGiftPayload);
+      updateGiftLinkView();
+    } catch (error) {
+      console.error('Could not encode gift link.', error);
+      giftLinkStatus.classList.add('error');
+      giftLinkStatus.textContent = 'Could not create the gift link. Try removing some media and retry.';
+      return;
+    }
 
     if (currentGiftUrl) {
       giftLinkOutput.focus();
