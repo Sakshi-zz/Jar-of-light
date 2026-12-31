@@ -9,7 +9,7 @@ A small, zero-dependency New Year memory jar gift-maker built with plain HTML, C
 ## Features
 
 - **Glass-jar view** — layered mason-jar design with a brass lid, fixed rim, ambient fireflies, and an inner glow meter that brightens as your jar fills up (reaches 100% glow at 12 memories)
-- **Creator mode** — add captions (up to 140 characters) with a live counter, pick a color-coded category (`Moment`, `Win`, `Person`, `Place`, `Lesson`, `Funny`), upload local images/GIFs (up to 96 KB), or open the built-in **GIF** browser to paste a direct GIF URL or search GIPHY directly
+- **Creator mode** — add captions (up to 140 characters) with a live counter, pick a color-coded category (`Moment`, `Win`, `Person`, `Place`, `Lesson`, `Funny`), upload JPEG/PNG/WebP/GIF files (no fixed 96 KB cap — large static photos auto-optimize while GIFs keep full animation), or open the built-in **GIF** browser to paste a direct GIF URL or search GIPHY directly
 - **Organize & revisit** — filter memories by category or `★ Best`, mark a favorite memory for the New Year reveal, or click **Surprise me** to open a random memory
 - **New Year countdown** — live segmented countdown tiles (`d / h / m / s`) to the upcoming year
 - **Slideshow preview & gift mode** — preview the full-screen slideshow (with progress bar and arrow-key navigation) from creator mode, or send a gift link that opens a read-only jar ending with a personalized New Year greeting and confetti
@@ -44,9 +44,9 @@ cd <repo-name>
 
 - `file://` links only work on your own computer; host the files online before clicking **Make gift link**.
 - Captions are capped at **140 characters**.
-- Uploaded images and GIFs are limited to **96 KB** each; linked/browsed `https://` GIF URLs have no file-size limit and keep gift URLs small.
+- Gift links are generated directly on the page inside a modal with **Copy link**, **Open gift ↗**, and **Share** buttons, and are automatically compressed (`deflate-raw`) when supported by the browser (backward compatible with older links).
+- There is no fixed upload or URL-length cap in the app. Large static photos (JPEG/PNG/WebP) are automatically resized/optimized; GIFs are kept untouched for animation. Very large links may still be shortened by some chat apps (WhatsApp/SMS) or hit browser `localStorage` limits (~5 MB), so linked `https://` GIFs are great for keeping share links compact.
 - Optional GIPHY search uses your own free [GIPHY API key](https://developers.giphy.com/), stored only in your browser's `localStorage`.
-- Complete gift URLs are limited to **250,000 characters**.
 
 ## Keyboard shortcuts
 

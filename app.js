@@ -4,8 +4,10 @@
   const STORAGE_KEY = 'jar-of-light-v1';
   const OWNER_KEY = 'jar-of-light-owner';
   const GIPHY_KEY_STORAGE = 'jar-of-light-giphy-key';
-  const MAX_MEDIA_BYTES = 96 * 1024;
-  const MAX_GIFT_URL_LENGTH = 250000;
+  const BASE_URL_KEY = 'jar-of-light-base-url';
+  const PHOTO_OPTIMIZE_THRESHOLD = 250 * 1024;
+  const PHOTO_MAX_DIMENSION = 1000;
+  const LONG_URL_WARN_LENGTH = 32000;
   const MAX_REMOTE_URL_LEN = 2048;
   const MAX_CAPTION_LEN = 140;
   const FULL_GLOW_COUNT = 12;
@@ -60,6 +62,17 @@
   const gifTrendingBtn = $('gifTrendingBtn');
   const gifKeyClearBtn = $('gifKeyClearBtn');
   const gifGrid = $('gifGrid');
+  const giftLinkModal = $('giftLinkModal');
+  const giftLinkClose = $('giftLinkClose');
+  const giftLinkStatus = $('giftLinkStatus');
+  const giftBaseWrap = $('giftBaseWrap');
+  const giftBaseUrl = $('giftBaseUrl');
+  const giftLinkOutput = $('giftLinkOutput');
+  const giftLinkCount = $('giftLinkCount');
+  const giftLinkItems = $('giftLinkItems');
+  const giftCopyBtn = $('giftCopyBtn');
+  const giftOpenBtn = $('giftOpenBtn');
+  const giftShareBtn = $('giftShareBtn');
   const emptyHint = $('emptyHint');
   const emptyTitle = $('emptyTitle');
   const emptySub = $('emptySub');
@@ -86,7 +99,7 @@
   const countdown = $('countdown');
   const toastEl = $('toast');
 
-  let memories;
+  let memories = [];
   let giftData = null;
   let giftMode = false;
   let selectedMedia = null;
@@ -98,6 +111,9 @@
   let toastTimer = null;
   let urlPreviewTimer = null;
   let giphyLoaded = false;
+  let currentGiftPayload = null;
+  let currentGiftEncoded = '';
+  let currentGiftUrl = '';
 
   function showToast(message, isError = false) {
     toastEl.textContent = message;
@@ -122,8 +138,7 @@
   function isSafeMedia(value) {
     if (typeof value !== 'string') return false;
     if (value.startsWith('data:')) {
-      return value.length <= Math.ceil(MAX_MEDIA_BYTES * 4 / 3) + 64
-        && SAFE_MEDIA.test(value);
+      return SAFE_MEDIA.test(value);
     }
     return isSafeRemoteUrl(value);
   }
@@ -160,19 +175,52 @@
     }
   }
 
-  function decodeGift(encoded) {
-    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-    const bytes = Uint8Array.from(atob(padded), character => character.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes));
+  function bytesToBase64Url(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
-  function readGiftFromUrl() {
+  function base64UrlToBytes(encoded) {
+    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    return Uint8Array.from(atob(padded), character => character.charCodeAt(0));
+  }
+
+  async function compressBytes(bytes) {
+    if (typeof CompressionStream !== 'function') return null;
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const buffer = await new Response(stream).arrayBuffer();
+      return new Uint8Array(buffer);
+    } catch {
+      return null;
+    }
+  }
+
+  async function decompressBytes(bytes) {
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('This browser cannot open compressed gift links.');
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const buffer = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buffer);
+  }
+
+  async function decodeGift(encoded) {
+    const rawBytes = encoded.startsWith('z1.')
+      ? await decompressBytes(base64UrlToBytes(encoded.slice(3)))
+      : base64UrlToBytes(encoded);
+    return JSON.parse(new TextDecoder().decode(rawBytes));
+  }
+
+  async function readGiftFromUrl() {
     const encoded = new URLSearchParams(window.location.hash.slice(1)).get('gift');
     if (!encoded) return null;
     try {
-      if (encoded.length > MAX_GIFT_URL_LENGTH) throw new Error('Gift link is too large.');
-      const data = decodeGift(encoded);
+      const data = await decodeGift(encoded);
       if (data.version !== 1 || !Array.isArray(data.memories)) {
         throw new Error('Unsupported gift link.');
       }
@@ -185,18 +233,26 @@
       };
     } catch (error) {
       console.error('Could not open gift link.', error);
-      alert('This gift link is invalid or too large to open.');
+      alert('This gift link is invalid or could not be opened.');
       return null;
     }
   }
 
-  function encodeGift(data) {
+  async function encodeGift(data) {
     const bytes = new TextEncoder().encode(JSON.stringify(data));
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const plain = bytesToBase64Url(bytes);
+    const compressedBytes = await compressBytes(bytes);
+    if (compressedBytes) {
+      const compressed = `z1.${bytesToBase64Url(compressedBytes)}`;
+      if (compressed.length < plain.length) return compressed;
     }
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return plain;
+  }
+
+  function formatSize(chars) {
+    if (chars < 1024) return `${chars.toLocaleString()} chars`;
+    if (chars < 1024 * 1024) return `${(chars / 1024).toFixed(1)} KB`;
+    return `${(chars / (1024 * 1024)).toFixed(2)} MB`;
   }
 
   function formatDate(timestamp) {
@@ -207,13 +263,49 @@
     });
   }
 
-  function readMediaFile(file) {
+  function readAsDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(reader.error || new Error('Could not read image.'));
       reader.readAsDataURL(file);
     });
+  }
+
+  async function optimizeStaticPhoto(dataUrl, mimeType) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, PHOTO_MAX_DIMENSION / Math.max(img.naturalWidth, img.naturalHeight));
+        const width = Math.max(1, Math.round(img.naturalWidth * scale));
+        const height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const targetType = mimeType === 'image/png' ? 'image/webp' : mimeType;
+        const compressed = canvas.toDataURL(targetType, 0.82);
+        const fallback = targetType !== 'image/jpeg' ? canvas.toDataURL('image/jpeg', 0.82) : compressed;
+        const best = compressed.length <= fallback.length ? compressed : fallback;
+        resolve(best.length < dataUrl.length ? best : dataUrl);
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
+  async function readMediaFile(file) {
+    const dataUrl = await readAsDataUrl(file);
+    // Keep animated GIFs untouched so animation frames are preserved
+    if (file.type === 'image/gif' || file.size <= PHOTO_OPTIMIZE_THRESHOLD) {
+      return dataUrl;
+    }
+    return optimizeStaticPhoto(dataUrl, file.type);
   }
 
   function clearSelectedMedia() {
@@ -566,11 +658,6 @@
       mediaInput.value = '';
       return;
     }
-    if (file.size > MAX_MEDIA_BYTES) {
-      showToast('Images and GIFs must be 96 KB or smaller.', true);
-      mediaInput.value = '';
-      return;
-    }
     clearSelectedMedia();
     selectedMedia = file;
     selectedMediaUrl = URL.createObjectURL(file);
@@ -838,27 +925,30 @@
     fetchGiphyGifs('');
   });
 
-  giftData = readGiftFromUrl();
-  giftMode = Boolean(giftData);
+  async function applyGiftMode() {
+    giftData = await readGiftFromUrl();
+    giftMode = Boolean(giftData);
 
-  const storedOwner = localStorage.getItem(OWNER_KEY) || 'you';
-  ownerName.textContent = storedOwner;
-  if (giftData) {
-    memories = giftData.memories;
-    document.body.classList.add('gift-mode');
-    ownerName.textContent = giftData.recipient;
-    ownerName.removeAttribute('role');
-    ownerName.removeAttribute('tabindex');
-    ownerName.removeAttribute('title');
-    $('recipientActions').hidden = false;
-    modalStar.hidden = true;
-    modalDel.hidden = true;
-    if (!memories.length) {
-      $('playBtn').disabled = true;
-      $('playBtn').textContent = 'No memories to play';
+    const storedOwner = localStorage.getItem(OWNER_KEY) || 'you';
+    ownerName.textContent = storedOwner;
+    if (giftData) {
+      memories = giftData.memories;
+      document.body.classList.add('gift-mode');
+      ownerName.textContent = giftData.recipient;
+      ownerName.removeAttribute('role');
+      ownerName.removeAttribute('tabindex');
+      ownerName.removeAttribute('title');
+      $('recipientActions').hidden = false;
+      modalStar.hidden = true;
+      modalDel.hidden = true;
+      if (!memories.length) {
+        $('playBtn').disabled = true;
+        $('playBtn').textContent = 'No memories to play';
+      }
+    } else {
+      memories = loadMemories();
     }
-  } else {
-    memories = loadMemories();
+    render();
   }
 
   function editRecipient() {
@@ -934,56 +1024,196 @@
     showToast('Jar emptied');
   });
 
-  $('shareLink').addEventListener('click', async () => {
+  function isLocalHost(hostname) {
+    return hostname === 'localhost'
+      || hostname === '127.0.0.1'
+      || hostname === '[::1]'
+      || hostname.endsWith('.local');
+  }
+
+  function getSavedBaseUrl() {
+    try {
+      return (localStorage.getItem(BASE_URL_KEY) || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  function getCurrentPageBaseUrl() {
+    if (window.location.protocol !== 'https:' && window.location.protocol !== 'http:') {
+      return '';
+    }
+    const clean = new URL(window.location.href);
+    clean.hash = '';
+    clean.search = '';
+    return clean.href;
+  }
+
+  function updateGiftLinkView() {
+    if (!currentGiftPayload || !currentGiftEncoded) return;
+    const rawBase = giftBaseUrl.value.trim();
+    const memoryCount = currentGiftPayload.memories.length;
+    giftLinkItems.textContent = `${memoryCount} ${memoryCount === 1 ? 'memory' : 'memories'}`;
+
+    let validUrl = null;
+    if (rawBase) {
+      try {
+        const parsed = new URL(rawBase);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          parsed.hash = `gift=${currentGiftEncoded}`;
+          validUrl = parsed;
+        }
+      } catch {
+        validUrl = null;
+      }
+    }
+
+    const displayUrl = validUrl ? validUrl.href : '';
+    const charLength = validUrl ? validUrl.href.length : (`#gift=${currentGiftEncoded}`).length;
+    const veryLong = charLength > LONG_URL_WARN_LENGTH;
+
+    giftLinkOutput.value = displayUrl;
+    giftLinkCount.textContent = `Size: ${formatSize(charLength)} (${charLength.toLocaleString()} chars)`;
+    giftLinkCount.classList.toggle('over-limit', false);
+
+    giftLinkStatus.classList.remove('warn', 'error');
+    if (!validUrl) {
+      giftLinkStatus.classList.add('warn');
+      giftLinkStatus.textContent = rawBase
+        ? 'Enter a valid https:// website URL above (for example, your GitHub Pages link).'
+        : 'Phones cannot open local file:// links. Paste your hosted website URL above (e.g. GitHub Pages) to generate a phone-ready link.';
+    } else if (validUrl.protocol === 'http:' && isLocalHost(validUrl.hostname)) {
+      giftLinkStatus.classList.add('warn');
+      giftLinkStatus.textContent = 'This link points to localhost — it works on this computer, not on phones. Paste your hosted https:// URL above for phones.';
+    } else if (veryLong) {
+      giftLinkStatus.classList.add('warn');
+      giftLinkStatus.textContent = '✅ Link generated! Heads up: very long links may be shortened by some chat apps — if it fails to send, use a linked GIF or smaller photo.';
+    } else if (validUrl.protocol === 'http:') {
+      giftLinkStatus.classList.add('warn');
+      giftLinkStatus.textContent = 'Link generated (http://). Use https:// (like GitHub Pages) for best compatibility on phones.';
+    } else {
+      giftLinkStatus.textContent = '✅ Ready to share! This link can be opened on any phone or computer.';
+    }
+
+    const canUse = Boolean(validUrl);
+    currentGiftUrl = canUse ? validUrl.href : '';
+    giftCopyBtn.disabled = !canUse;
+    giftCopyBtn.textContent = 'Copy link';
+    giftOpenBtn.classList.toggle('is-disabled', !canUse);
+    if (canUse) {
+      giftOpenBtn.href = currentGiftUrl;
+      giftOpenBtn.removeAttribute('aria-disabled');
+    } else {
+      giftOpenBtn.removeAttribute('href');
+      giftOpenBtn.setAttribute('aria-disabled', 'true');
+    }
+    giftShareBtn.hidden = !canUse || !navigator.share;
+  }
+
+  async function openGiftLinkModal() {
     if (!memories.length) {
       showToast('Add at least one memory first.', true);
       return;
     }
-    if (window.location.protocol === 'file:') {
-      showToast('Host this page online to share a gift link.', true);
-      return;
-    }
 
     const now = new Date();
-    const payload = {
+    currentGiftPayload = {
       version: 1,
       recipient: ownerName.textContent.trim() || 'you',
       year: now.getFullYear() + (now.getMonth() === 0 ? 0 : 1),
       memories,
     };
-    const giftUrl = new URL(window.location.href);
-    giftUrl.hash = `gift=${encodeGift(payload)}`;
-    if (giftUrl.href.length > MAX_GIFT_URL_LENGTH) {
-      showToast('Gift link too large. Remove or shrink some images.', true);
-      return;
+
+    const pageBase = getCurrentPageBaseUrl();
+    const isHostedHttps = pageBase.startsWith('https://');
+    giftBaseWrap.hidden = false;
+    if (isHostedHttps) {
+      giftBaseUrl.value = pageBase;
+    } else {
+      giftBaseUrl.value = getSavedBaseUrl() || pageBase;
     }
 
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `A New Year gift for ${payload.recipient}`,
-          text: 'Open your Jar of Light gift.',
-          url: giftUrl.href,
-        });
-      } catch (error) {
-        if (error.name !== 'AbortError') {
-          console.error('Could not share gift link.', error);
-          showToast('Could not open share dialog. Try copying.', true);
-        }
+    giftLinkStatus.classList.remove('warn', 'error');
+    giftLinkStatus.textContent = 'Generating compressed gift link…';
+    giftLinkOutput.value = '';
+    giftCopyBtn.disabled = true;
+    giftOpenBtn.classList.add('is-disabled');
+    giftLinkModal.classList.add('show');
+    giftLinkModal.setAttribute('aria-hidden', 'false');
+
+    currentGiftEncoded = await encodeGift(currentGiftPayload);
+    updateGiftLinkView();
+
+    if (currentGiftUrl) {
+      giftLinkOutput.focus();
+      giftLinkOutput.select();
+    } else {
+      giftBaseUrl.focus();
+    }
+  }
+
+  function closeGiftLinkModal() {
+    giftLinkModal.classList.remove('show');
+    giftLinkModal.setAttribute('aria-hidden', 'true');
+  }
+
+  $('shareLink').addEventListener('click', openGiftLinkModal);
+  giftLinkClose.addEventListener('click', closeGiftLinkModal);
+  giftLinkModal.addEventListener('click', event => {
+    if (event.target === giftLinkModal) closeGiftLinkModal();
+  });
+  giftBaseUrl.addEventListener('input', () => {
+    const val = giftBaseUrl.value.trim();
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && !isLocalHost(parsed.hostname))) {
+        localStorage.setItem(BASE_URL_KEY, val);
       }
-      return;
-    }
-
+    } catch { /* wait until valid URL is entered */ }
+    updateGiftLinkView();
+  });
+  giftLinkOutput.addEventListener('click', () => giftLinkOutput.select());
+  giftCopyBtn.addEventListener('click', async () => {
+    if (!currentGiftUrl) return;
+    let copied = false;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       try {
-        await navigator.clipboard.writeText(giftUrl.href);
-        showToast('Gift link copied! Anyone with it can view.');
-      } catch (error) {
-        console.error('Could not copy gift link.', error);
-        window.prompt('Copy this gift link:', giftUrl.href);
+        await navigator.clipboard.writeText(currentGiftUrl);
+        copied = true;
+      } catch {
+        copied = false;
       }
+    }
+    if (!copied) {
+      giftLinkOutput.focus();
+      giftLinkOutput.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      giftCopyBtn.textContent = 'Copied ✓';
+      showToast('Gift link copied! Send it to your phone.');
+      setTimeout(() => { giftCopyBtn.textContent = 'Copy link'; }, 2000);
     } else {
-      window.prompt('Copy this gift link:', giftUrl.href);
+      showToast('Link selected — press Ctrl+C (or long-press) to copy.', true);
+    }
+  });
+  giftShareBtn.addEventListener('click', async () => {
+    if (!currentGiftUrl || !navigator.share || !currentGiftPayload) return;
+    try {
+      await navigator.share({
+        title: `A New Year gift for ${currentGiftPayload.recipient}`,
+        text: 'Open your Jar of Light gift.',
+        url: currentGiftUrl,
+      });
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        console.error('Could not share gift link.', error);
+        showToast('Could not open share dialog. Use Copy link instead.', true);
+      }
     }
   });
 
@@ -1047,6 +1277,7 @@
     if (event.key === 'Escape') {
       closeModal();
       closeGifModal();
+      closeGiftLinkModal();
       closeSlideshow();
       nyBanner.classList.remove('show');
       nyBanner.setAttribute('aria-hidden', 'true');
@@ -1222,9 +1453,9 @@
   }
 
   updateCharCount();
-  render();
   updateCountdown();
   setInterval(updateCountdown, 1000);
   window.addEventListener('resize', resizeConfetti);
   resizeConfetti();
+  applyGiftMode();
 })();

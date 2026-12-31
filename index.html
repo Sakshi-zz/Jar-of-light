@@ -54,7 +54,7 @@
     </div>
 
     <div class="form-footer">
-      <p class="form-note">A caption, a photo/GIF file (up to 96 KB), or a browsed/linked GIF.</p>
+      <p class="form-note">A caption, any photo/GIF file (large photos auto-optimize), or a linked GIF.</p>
       <span class="char-count" id="charCount">0/140</span>
     </div>
   </section>
@@ -123,7 +123,7 @@
     </div>
 
     <div class="gif-panel" id="gifPanelUrl">
-      <p class="gif-help">Paste any direct <code>https://</code> GIF or image link — no 96 KB limit.</p>
+      <p class="gif-help">Paste any direct <code>https://</code> GIF or image link — keeps gift links short.</p>
       <div class="gif-url-row">
         <input id="gifUrlInput" type="url" placeholder="https://media.giphy.com/media/.../giphy.gif" autocomplete="off">
         <button class="primary" id="gifUrlUseBtn" type="button">Attach</button>
@@ -169,6 +169,36 @@
         <p class="gif-attribution">Powered by GIPHY</p>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="giftLinkModal" aria-hidden="true">
+  <div class="modal-card gift-link-card" role="dialog" aria-modal="true" aria-labelledby="giftLinkTitle">
+    <button class="modal-x" id="giftLinkClose" type="button" aria-label="Close gift link dialog">×</button>
+    <h2 class="gif-modal-title" id="giftLinkTitle">🎁 Your gift link</h2>
+    <p class="gift-link-status" id="giftLinkStatus" role="status"></p>
+
+    <div class="gift-base-wrap" id="giftBaseWrap">
+      <label class="gift-field-label" for="giftBaseUrl">Hosted website URL (for opening on any phone)</label>
+      <input id="giftBaseUrl" type="url" placeholder="https://your-username.github.io/jar-of-light/" autocomplete="off">
+    </div>
+
+    <label class="gift-field-label" for="giftLinkOutput">Shareable link</label>
+    <textarea id="giftLinkOutput" class="gift-link-output" rows="4" readonly aria-label="Generated gift link"></textarea>
+    <div class="gift-link-meta">
+      <span id="giftLinkCount">0 chars</span>
+      <span id="giftLinkItems">0 memories</span>
+    </div>
+
+    <div class="modal-actions gift-link-actions">
+      <button class="primary" id="giftCopyBtn" type="button">Copy link</button>
+      <a class="ghost gift-open-btn" id="giftOpenBtn" target="_blank" rel="noopener noreferrer">Open gift ↗</a>
+      <button class="ghost" id="giftShareBtn" type="button" hidden>Share</button>
+    </div>
+
+    <p class="gift-phone-tip">
+      Send this link to your phone via WhatsApp, SMS, email, or AirDrop — it opens directly in the phone's browser.
+    </p>
   </div>
 </div>
 
