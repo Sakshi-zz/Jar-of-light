@@ -5,7 +5,6 @@ A small, zero-dependency New Year memory jar gift-maker built with plain HTML, C
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
-![No Build Step](https://img.shields.io/badge/build-none-ffd27a?style=flat-square)
 
 ## Features
 
