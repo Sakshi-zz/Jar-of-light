@@ -3,8 +3,10 @@
 
   const STORAGE_KEY = 'jar-of-light-v1';
   const OWNER_KEY = 'jar-of-light-owner';
+  const GIPHY_KEY_STORAGE = 'jar-of-light-giphy-key';
   const MAX_MEDIA_BYTES = 96 * 1024;
   const MAX_GIFT_URL_LENGTH = 250000;
+  const MAX_REMOTE_URL_LEN = 2048;
   const MAX_CAPTION_LEN = 140;
   const FULL_GLOW_COUNT = 12;
   const SAFE_MEDIA = /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
@@ -31,11 +33,33 @@
   const categorySelect = $('categorySelect');
   const addBtn = $('addBtn');
   const attachBtn = $('attachBtn');
+  const gifBtn = $('gifBtn');
   const mediaInput = $('mediaInput');
   const mediaPreview = $('mediaPreview');
   const mediaPreviewImg = $('mediaPreviewImg');
   const mediaPreviewName = $('mediaPreviewName');
   const mediaClearBtn = $('mediaClearBtn');
+  const gifModal = $('gifModal');
+  const gifModalClose = $('gifModalClose');
+  const gifTabUrl = $('gifTabUrl');
+  const gifTabSearch = $('gifTabSearch');
+  const gifPanelUrl = $('gifPanelUrl');
+  const gifPanelSearch = $('gifPanelSearch');
+  const gifUrlInput = $('gifUrlInput');
+  const gifUrlUseBtn = $('gifUrlUseBtn');
+  const gifUrlPreview = $('gifUrlPreview');
+  const gifUrlPreviewImg = $('gifUrlPreviewImg');
+  const gifUrlStatus = $('gifUrlStatus');
+  const gifKeySetup = $('gifKeySetup');
+  const gifKeyInput = $('gifKeyInput');
+  const gifKeySaveBtn = $('gifKeySaveBtn');
+  const gifSearchUi = $('gifSearchUi');
+  const gifSearchInput = $('gifSearchInput');
+  const gifSearchBtn = $('gifSearchBtn');
+  const gifSearchStatus = $('gifSearchStatus');
+  const gifTrendingBtn = $('gifTrendingBtn');
+  const gifKeyClearBtn = $('gifKeyClearBtn');
+  const gifGrid = $('gifGrid');
   const emptyHint = $('emptyHint');
   const emptyTitle = $('emptyTitle');
   const emptySub = $('emptySub');
@@ -67,10 +91,13 @@
   let giftMode = false;
   let selectedMedia = null;
   let selectedMediaUrl = null;
+  let selectedRemoteMedia = null;
   let activeFilter = 'all';
   let openIndex = -1;
   let slideIndex = 0;
   let toastTimer = null;
+  let urlPreviewTimer = null;
+  let giphyLoaded = false;
 
   function showToast(message, isError = false) {
     toastEl.textContent = message;
@@ -82,10 +109,23 @@
     }, 3000);
   }
 
+  function isSafeRemoteUrl(value) {
+    if (typeof value !== 'string' || value.length > MAX_REMOTE_URL_LEN) return false;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
   function isSafeMedia(value) {
-    return typeof value === 'string'
-      && value.length <= Math.ceil(MAX_MEDIA_BYTES * 4 / 3) + 64
-      && SAFE_MEDIA.test(value);
+    if (typeof value !== 'string') return false;
+    if (value.startsWith('data:')) {
+      return value.length <= Math.ceil(MAX_MEDIA_BYTES * 4 / 3) + 64
+        && SAFE_MEDIA.test(value);
+    }
+    return isSafeRemoteUrl(value);
   }
 
   function normalizeMemories(list) {
@@ -182,11 +222,26 @@
       selectedMediaUrl = null;
     }
     selectedMedia = null;
+    selectedRemoteMedia = null;
     mediaInput.value = '';
     mediaPreviewImg.removeAttribute('src');
     mediaPreviewName.textContent = '';
     mediaPreview.hidden = true;
-    attachBtn.textContent = '＋ Photo/GIF';
+    attachBtn.textContent = '＋ Photo';
+    gifBtn.textContent = 'GIF';
+    gifBtn.classList.remove('has-gif');
+  }
+
+  function attachRemoteMedia(url, label) {
+    clearSelectedMedia();
+    selectedRemoteMedia = url;
+    mediaPreviewImg.src = url;
+    mediaPreviewName.textContent = label || 'Selected GIF';
+    mediaPreview.hidden = false;
+    gifBtn.textContent = 'GIF ✓';
+    gifBtn.classList.add('has-gif');
+    closeGifModal();
+    input.focus();
   }
 
   function updateCharCount() {
@@ -340,6 +395,7 @@
         image.src = memory.media;
         image.alt = memory.text || `${category.label} memory`;
         image.loading = 'lazy';
+        image.referrerPolicy = 'no-referrer';
         photo.appendChild(image);
       } else {
         photo.textContent = category.emoji;
@@ -406,6 +462,7 @@
     openIndex = index;
     modalCard.style.setProperty('--cat-color', category.color);
     modalEmoji.textContent = category.emoji;
+    modalMedia.referrerPolicy = 'no-referrer';
     modalMedia.src = memory.media || '';
     modalMedia.hidden = !memory.media;
     modalMedia.alt = memory.media ? (memory.text || `${category.label} memory`) : '';
@@ -459,13 +516,13 @@
   async function addMemory() {
     if (giftMode) return;
     const text = input.value.trim();
-    if (!text && !selectedMedia) {
-      showToast('Write a caption or attach a photo/GIF first.', true);
+    if (!text && !selectedMedia && !selectedRemoteMedia) {
+      showToast('Write a caption, upload a photo, or attach a GIF first.', true);
       input.focus();
       return;
     }
 
-    let media = '';
+    let media = selectedRemoteMedia || '';
     try {
       if (selectedMedia) media = await readMediaFile(selectedMedia);
     } catch (error) {
@@ -523,10 +580,262 @@
     attachBtn.textContent = 'Change photo';
   });
   mediaClearBtn.addEventListener('click', clearSelectedMedia);
+  mediaPreviewImg.addEventListener('error', () => {
+    if (selectedRemoteMedia) {
+      showToast('Could not load that GIF link. Try a direct image URL.', true);
+    }
+  });
   addBtn.addEventListener('click', addMemory);
   input.addEventListener('input', updateCharCount);
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter') addMemory();
+  });
+
+  // GIF Browser Modal
+  function getGiphyKey() {
+    try {
+      return (localStorage.getItem(GIPHY_KEY_STORAGE) || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  function setGifTab(tab) {
+    const isSearch = tab === 'search';
+    gifTabUrl.classList.toggle('active', !isSearch);
+    gifTabUrl.setAttribute('aria-selected', String(!isSearch));
+    gifTabSearch.classList.toggle('active', isSearch);
+    gifTabSearch.setAttribute('aria-selected', String(isSearch));
+    gifPanelUrl.hidden = isSearch;
+    gifPanelSearch.hidden = !isSearch;
+    if (isSearch) updateGiphyPanelState();
+  }
+
+  function updateGiphyPanelState() {
+    const key = getGiphyKey();
+    gifKeySetup.hidden = Boolean(key);
+    gifSearchUi.hidden = !key;
+    if (key && !giphyLoaded) {
+      fetchGiphyGifs('');
+    }
+  }
+
+  function openGifModal() {
+    if (giftMode) return;
+    gifModal.classList.add('show');
+    gifModal.setAttribute('aria-hidden', 'false');
+    if (getGiphyKey()) {
+      setGifTab('search');
+      gifSearchInput.focus();
+    } else {
+      setGifTab('url');
+      gifUrlInput.focus();
+    }
+  }
+
+  function closeGifModal() {
+    gifModal.classList.remove('show');
+    gifModal.setAttribute('aria-hidden', 'true');
+  }
+
+  function updateGifUrlPreview() {
+    const value = gifUrlInput.value.trim();
+    if (!value) {
+      gifUrlPreview.hidden = true;
+      gifUrlPreviewImg.removeAttribute('src');
+      gifUrlStatus.textContent = '';
+      gifUrlStatus.classList.remove('error');
+      return;
+    }
+    if (!isSafeRemoteUrl(value)) {
+      gifUrlPreview.hidden = false;
+      gifUrlPreviewImg.hidden = true;
+      gifUrlStatus.textContent = 'Enter a valid https:// image or GIF URL.';
+      gifUrlStatus.classList.add('error');
+      return;
+    }
+    gifUrlPreview.hidden = false;
+    gifUrlPreviewImg.hidden = false;
+    gifUrlStatus.classList.remove('error');
+    gifUrlStatus.textContent = 'Loading preview…';
+    gifUrlPreviewImg.src = value;
+  }
+
+  gifUrlPreviewImg.addEventListener('load', () => {
+    gifUrlStatus.classList.remove('error');
+    gifUrlStatus.textContent = 'Ready to attach!';
+  });
+  gifUrlPreviewImg.addEventListener('error', () => {
+    if (!gifUrlInput.value.trim()) return;
+    gifUrlPreviewImg.hidden = true;
+    gifUrlStatus.classList.add('error');
+    gifUrlStatus.textContent = 'Could not load image. Make sure this is a direct GIF/image URL.';
+  });
+
+  function useGifUrl() {
+    const value = gifUrlInput.value.trim();
+    if (!isSafeRemoteUrl(value)) {
+      showToast('Paste a valid https:// GIF or image URL.', true);
+      gifUrlInput.focus();
+      return;
+    }
+    const label = (() => {
+      try {
+        const last = new URL(value).pathname.split('/').filter(Boolean).pop() || 'GIF link';
+        return last.slice(0, 48);
+      } catch {
+        return 'GIF link';
+      }
+    })();
+    gifUrlInput.value = '';
+    gifUrlPreview.hidden = true;
+    gifUrlPreviewImg.removeAttribute('src');
+    gifUrlStatus.textContent = '';
+    attachRemoteMedia(value, label);
+    showToast('GIF attached to your memory');
+  }
+
+  async function fetchGiphyGifs(query) {
+    const key = getGiphyKey();
+    if (!key) return;
+    giphyLoaded = true;
+    const trimmed = query.trim();
+    const endpoint = trimmed
+      ? `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(key)}&q=${encodeURIComponent(trimmed)}&limit=18&rating=g`
+      : `https://api.giphy.com/v1/gifs/trending?api_key=${encodeURIComponent(key)}&limit=18&rating=g`;
+
+    gifSearchStatus.classList.remove('error');
+    gifSearchStatus.textContent = trimmed ? `Searching “${trimmed}”…` : 'Loading trending GIFs…';
+    gifGrid.replaceChildren();
+
+    try {
+      const response = await fetch(endpoint);
+      if (response.status === 401 || response.status === 403) {
+        throw new Error('Invalid or rejected GIPHY API key.');
+      }
+      if (!response.ok) {
+        throw new Error(`GIPHY returned status ${response.status}.`);
+      }
+      const payload = await response.json();
+      const items = Array.isArray(payload.data) ? payload.data : [];
+      gifSearchStatus.textContent = trimmed
+        ? `${items.length} results for “${trimmed}”`
+        : 'Trending GIFs';
+
+      if (!items.length) {
+        const empty = document.createElement('p');
+        empty.className = 'gif-empty';
+        empty.textContent = 'No GIFs found. Try another search term.';
+        gifGrid.appendChild(empty);
+        return;
+      }
+
+      items.forEach(item => {
+        const images = item.images || {};
+        const thumbUrl = images.fixed_width_small?.url
+          || images.fixed_height_small?.url
+          || images.downsized?.url
+          || images.original?.url;
+        const fullUrl = images.fixed_height?.url
+          || images.downsized_medium?.url
+          || images.downsized?.url
+          || images.original?.url;
+        if (!isSafeRemoteUrl(thumbUrl) || !isSafeRemoteUrl(fullUrl)) return;
+
+        const title = (typeof item.title === 'string' && item.title.trim()) || 'GIF';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'gif-item';
+        btn.setAttribute('role', 'listitem');
+        btn.setAttribute('aria-label', `Attach GIF: ${title}`);
+        btn.title = title;
+
+        const img = document.createElement('img');
+        img.src = thumbUrl;
+        img.alt = title;
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        btn.appendChild(img);
+
+        btn.addEventListener('click', () => {
+          attachRemoteMedia(fullUrl, title);
+          showToast('GIF attached to your memory');
+        });
+
+        gifGrid.appendChild(btn);
+      });
+    } catch (error) {
+      console.error('Could not load GIFs from GIPHY.', error);
+      gifSearchStatus.classList.add('error');
+      gifSearchStatus.textContent = error.message || 'Could not load GIFs right now.';
+      const empty = document.createElement('p');
+      empty.className = 'gif-empty';
+      empty.textContent = 'Check your API key or network connection and try again.';
+      gifGrid.appendChild(empty);
+    }
+  }
+
+  gifBtn.addEventListener('click', openGifModal);
+  gifModalClose.addEventListener('click', closeGifModal);
+  gifModal.addEventListener('click', event => {
+    if (event.target === gifModal) closeGifModal();
+  });
+  gifTabUrl.addEventListener('click', () => setGifTab('url'));
+  gifTabSearch.addEventListener('click', () => setGifTab('search'));
+  gifUrlInput.addEventListener('input', () => {
+    clearTimeout(urlPreviewTimer);
+    urlPreviewTimer = setTimeout(updateGifUrlPreview, 250);
+  });
+  gifUrlInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      useGifUrl();
+    }
+  });
+  gifUrlUseBtn.addEventListener('click', useGifUrl);
+  gifKeySaveBtn.addEventListener('click', () => {
+    const key = gifKeyInput.value.trim();
+    if (!key) {
+      showToast('Paste a GIPHY API key first.', true);
+      gifKeyInput.focus();
+      return;
+    }
+    try {
+      localStorage.setItem(GIPHY_KEY_STORAGE, key);
+      gifKeyInput.value = '';
+      giphyLoaded = false;
+      updateGiphyPanelState();
+      showToast('GIPHY API key saved locally');
+    } catch (error) {
+      console.error('Could not save GIPHY key.', error);
+      showToast('Could not save API key in this browser.', true);
+    }
+  });
+  gifKeyInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      gifKeySaveBtn.click();
+    }
+  });
+  gifKeyClearBtn.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(GIPHY_KEY_STORAGE);
+    } catch { /* ignore */ }
+    giphyLoaded = false;
+    gifGrid.replaceChildren();
+    gifSearchInput.value = '';
+    updateGiphyPanelState();
+  });
+  gifSearchBtn.addEventListener('click', () => fetchGiphyGifs(gifSearchInput.value));
+  gifSearchInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      fetchGiphyGifs(gifSearchInput.value);
+    }
+  });
+  gifTrendingBtn.addEventListener('click', () => {
+    gifSearchInput.value = '';
+    fetchGiphyGifs('');
   });
 
   giftData = readGiftFromUrl();
@@ -688,6 +997,7 @@
       const image = document.createElement('img');
       image.src = memory.media;
       image.alt = memory.text || `${category.label} memory`;
+      image.referrerPolicy = 'no-referrer';
       slideMedia.appendChild(image);
     } else {
       slideMedia.textContent = category.emoji;
@@ -736,6 +1046,7 @@
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       closeModal();
+      closeGifModal();
       closeSlideshow();
       nyBanner.classList.remove('show');
       nyBanner.setAttribute('aria-hidden', 'true');
@@ -779,6 +1090,7 @@
         image.className = 'ny-memory-image';
         image.src = best.media;
         image.alt = best.text || `${category.label} memory`;
+        image.referrerPolicy = 'no-referrer';
         nyInner.appendChild(image);
       }
 

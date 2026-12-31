@@ -42,18 +42,19 @@
       <option value="lesson">🌱 Lesson</option>
       <option value="funny">😂 Funny</option>
     </select>
-    <button class="ghost attach" id="attachBtn" type="button">＋ Photo/GIF</button>
+    <button class="ghost attach" id="attachBtn" type="button">＋ Photo</button>
+    <button class="ghost attach gif-btn" id="gifBtn" type="button">GIF</button>
     <input id="mediaInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
     <button class="primary" id="addBtn" type="button">Add memory</button>
 
     <div class="media-preview" id="mediaPreview" hidden>
-      <img id="mediaPreviewImg" alt="Selected attachment preview">
+      <img id="mediaPreviewImg" alt="Selected attachment preview" referrerpolicy="no-referrer">
       <span class="media-preview-name" id="mediaPreviewName"></span>
       <button class="media-clear" id="mediaClearBtn" type="button" aria-label="Remove selected image">×</button>
     </div>
 
     <div class="form-footer">
-      <p class="form-note">A caption, a photo/GIF, or both. Images up to 96 KB.</p>
+      <p class="form-note">A caption, a photo/GIF file (up to 96 KB), or a browsed/linked GIF.</p>
       <span class="char-count" id="charCount">0/140</span>
     </div>
   </section>
@@ -110,6 +111,66 @@
     <button class="primary gift-button" id="shareLink" type="button">🎁 Make gift link</button>
   </footer>
 </main>
+
+<div class="modal" id="gifModal" aria-hidden="true">
+  <div class="modal-card gif-modal-card" role="dialog" aria-modal="true" aria-labelledby="gifModalTitle">
+    <button class="modal-x" id="gifModalClose" type="button" aria-label="Close GIF browser">×</button>
+    <h2 class="gif-modal-title" id="gifModalTitle">Browse GIFs</h2>
+
+    <div class="gif-tabs" role="tablist" aria-label="GIF source">
+      <button class="filter-pill active" id="gifTabUrl" type="button" role="tab" aria-selected="true" data-gif-tab="url">🔗 Paste URL</button>
+      <button class="filter-pill" id="gifTabSearch" type="button" role="tab" aria-selected="false" data-gif-tab="search">🔍 Search GIPHY</button>
+    </div>
+
+    <div class="gif-panel" id="gifPanelUrl">
+      <p class="gif-help">Paste any direct <code>https://</code> GIF or image link — no 96 KB limit.</p>
+      <div class="gif-url-row">
+        <input id="gifUrlInput" type="url" placeholder="https://media.giphy.com/media/.../giphy.gif" autocomplete="off">
+        <button class="primary" id="gifUrlUseBtn" type="button">Attach</button>
+      </div>
+      <div class="gif-url-preview" id="gifUrlPreview" hidden>
+        <img id="gifUrlPreviewImg" alt="GIF URL preview" referrerpolicy="no-referrer">
+        <p class="gif-status" id="gifUrlStatus"></p>
+      </div>
+      <p class="gif-external-links">
+        Need a link? Browse on
+        <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">GIPHY ↗</a>
+        or
+        <a href="https://tenor.com/" target="_blank" rel="noopener noreferrer">Tenor ↗</a>,
+        then right-click a GIF and choose <em>Copy image address</em>.
+      </p>
+    </div>
+
+    <div class="gif-panel" id="gifPanelSearch" hidden>
+      <div class="gif-key-setup" id="gifKeySetup">
+        <p class="gif-help">
+          Add a free <a href="https://developers.giphy.com/" target="_blank" rel="noopener noreferrer">GIPHY API key ↗</a>
+          to search &amp; browse GIFs right here. Saved only in your browser.
+        </p>
+        <div class="gif-url-row">
+          <input id="gifKeyInput" type="password" placeholder="Paste your GIPHY API key" autocomplete="off">
+          <button class="primary" id="gifKeySaveBtn" type="button">Save key</button>
+        </div>
+      </div>
+
+      <div class="gif-search-ui" id="gifSearchUi" hidden>
+        <div class="gif-url-row">
+          <input id="gifSearchInput" type="search" placeholder="Search GIFs (fireworks, happy, laugh)…" autocomplete="off">
+          <button class="primary" id="gifSearchBtn" type="button">Search</button>
+        </div>
+        <div class="gif-search-meta">
+          <span class="gif-status" id="gifSearchStatus">Trending GIFs</span>
+          <div class="gif-search-actions">
+            <button class="gif-link-btn" id="gifTrendingBtn" type="button">Trending</button>
+            <button class="gif-link-btn danger-text" id="gifKeyClearBtn" type="button">Change key</button>
+          </div>
+        </div>
+        <div class="gif-grid" id="gifGrid" role="list"></div>
+        <p class="gif-attribution">Powered by GIPHY</p>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div class="modal" id="modal" aria-hidden="true">
   <div class="modal-card" id="modalCard" role="dialog" aria-modal="true" aria-labelledby="modalText">

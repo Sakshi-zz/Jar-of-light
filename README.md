@@ -10,7 +10,7 @@ A small, zero-dependency New Year memory jar gift-maker built with plain HTML, C
 ## Features
 
 - **Glass-jar view** — layered mason-jar design with a brass lid, fixed rim, ambient fireflies, and an inner glow meter that brightens as your jar fills up (reaches 100% glow at 12 memories)
-- **Creator mode** — add captions (up to 140 characters) with a live counter, pick a color-coded category (`Moment`, `Win`, `Person`, `Place`, `Lesson`, `Funny`), and attach optional JPEG, PNG, WebP, or GIF images with a thumbnail preview and remove button
+- **Creator mode** — add captions (up to 140 characters) with a live counter, pick a color-coded category (`Moment`, `Win`, `Person`, `Place`, `Lesson`, `Funny`), upload local images/GIFs (up to 96 KB), or open the built-in **GIF** browser to paste a direct GIF URL or search GIPHY directly
 - **Organize & revisit** — filter memories by category or `★ Best`, mark a favorite memory for the New Year reveal, or click **Surprise me** to open a random memory
 - **New Year countdown** — live segmented countdown tiles (`d / h / m / s`) to the upcoming year
 - **Slideshow preview & gift mode** — preview the full-screen slideshow (with progress bar and arrow-key navigation) from creator mode, or send a gift link that opens a read-only jar ending with a personalized New Year greeting and confetti
@@ -45,7 +45,8 @@ cd <repo-name>
 
 - `file://` links only work on your own computer; host the files online before clicking **Make gift link**.
 - Captions are capped at **140 characters**.
-- Images and GIFs are limited to **96 KB** each.
+- Uploaded images and GIFs are limited to **96 KB** each; linked/browsed `https://` GIF URLs have no file-size limit and keep gift URLs small.
+- Optional GIPHY search uses your own free [GIPHY API key](https://developers.giphy.com/), stored only in your browser's `localStorage`.
 - Complete gift URLs are limited to **250,000 characters**.
 
 ## Keyboard shortcuts
