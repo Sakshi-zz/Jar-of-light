@@ -946,6 +946,13 @@
         $('playBtn').textContent = 'No memories to play';
       }
     } else {
+      document.body.classList.remove('gift-mode');
+      ownerName.setAttribute('role', 'button');
+      ownerName.setAttribute('tabindex', '0');
+      ownerName.setAttribute('title', 'Choose the gift recipient');
+      $('recipientActions').hidden = true;
+      modalStar.hidden = false;
+      modalDel.hidden = false;
       memories = loadMemories();
     }
     render();
@@ -1049,30 +1056,47 @@
     return clean.href;
   }
 
+  function githubRepoToPagesUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    try {
+      const parsed = new URL(raw.trim());
+      if (parsed.hostname.toLowerCase() !== 'github.com') return '';
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length < 2) return '';
+      const user = parts[0].toLowerCase();
+      const repo = parts[1].replace(/\.git$/i, '');
+      if (!repo) return '';
+      return `https://${user}.github.io/${repo}/`;
+    } catch {
+      return '';
+    }
+  }
+
+  function buildGiftUrl(baseStr, hashValue) {
+    if (!baseStr) return null;
+    try {
+      const normalized = githubRepoToPagesUrl(baseStr) || baseStr;
+      const parsed = new URL(normalized);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+      parsed.hash = hashValue;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
   function updateGiftLinkView() {
     if (!currentGiftPayload || !currentGiftEncoded) return;
     const rawBase = giftBaseUrl.value.trim();
     const memoryCount = currentGiftPayload.memories.length;
     giftLinkItems.textContent = `${memoryCount} ${memoryCount === 1 ? 'memory' : 'memories'}`;
 
-    let validUrl = null;
-    if (rawBase) {
-      try {
-        const parsed = new URL(rawBase);
-        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-          parsed.hash = `gift=${currentGiftEncoded}`;
-          validUrl = parsed;
-        }
-      } catch {
-        validUrl = null;
-      }
-    }
-
-    const displayUrl = validUrl ? validUrl.href : '';
-    const charLength = validUrl ? validUrl.href.length : (`#gift=${currentGiftEncoded}`).length;
+    const hashValue = `gift=${currentGiftEncoded}`;
+    const validUrl = buildGiftUrl(rawBase, hashValue);
+    const charLength = validUrl ? validUrl.href.length : (`#${hashValue}`).length;
     const veryLong = charLength > LONG_URL_WARN_LENGTH;
 
-    giftLinkOutput.value = displayUrl;
+    giftLinkOutput.value = validUrl ? validUrl.href : '';
     giftLinkCount.textContent = `Size: ${formatSize(charLength)} (${charLength.toLocaleString()} chars)`;
     giftLinkCount.classList.toggle('over-limit', false);
 
@@ -1110,6 +1134,29 @@
     giftShareBtn.hidden = !canUse || !navigator.share;
   }
 
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch { /* fallback below */ }
+    }
+    const temp = document.createElement('textarea');
+    temp.value = text;
+    temp.style.position = 'fixed';
+    temp.style.opacity = '0';
+    document.body.appendChild(temp);
+    temp.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    temp.remove();
+    return ok;
+  }
+
   async function openGiftLinkModal() {
     if (!memories.length) {
       showToast('Add at least one memory first.', true);
@@ -1123,6 +1170,7 @@
       year: now.getFullYear() + (now.getMonth() === 0 ? 0 : 1),
       memories,
     };
+    currentGiftEncoded = '';
 
     const pageBase = getCurrentPageBaseUrl();
     const isHostedHttps = pageBase.startsWith('https://');
@@ -1163,7 +1211,13 @@
     if (event.target === giftLinkModal) closeGiftLinkModal();
   });
   giftBaseUrl.addEventListener('input', () => {
-    const val = giftBaseUrl.value.trim();
+    let val = giftBaseUrl.value.trim();
+    const pagesUrl = githubRepoToPagesUrl(val);
+    if (pagesUrl) {
+      val = pagesUrl;
+      giftBaseUrl.value = pagesUrl;
+      showToast('Converted to GitHub Pages URL — enable Pages in repo Settings.');
+    }
     try {
       const parsed = new URL(val);
       if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && !isLocalHost(parsed.hostname))) {
@@ -1175,29 +1229,14 @@
   giftLinkOutput.addEventListener('click', () => giftLinkOutput.select());
   giftCopyBtn.addEventListener('click', async () => {
     if (!currentGiftUrl) return;
-    let copied = false;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      try {
-        await navigator.clipboard.writeText(currentGiftUrl);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-    }
-    if (!copied) {
-      giftLinkOutput.focus();
-      giftLinkOutput.select();
-      try {
-        copied = document.execCommand('copy');
-      } catch {
-        copied = false;
-      }
-    }
+    const copied = await copyText(currentGiftUrl);
     if (copied) {
       giftCopyBtn.textContent = 'Copied ✓';
       showToast('Gift link copied! Send it to your phone.');
       setTimeout(() => { giftCopyBtn.textContent = 'Copy link'; }, 2000);
     } else {
+      giftLinkOutput.focus();
+      giftLinkOutput.select();
       showToast('Link selected — press Ctrl+C (or long-press) to copy.', true);
     }
   });
@@ -1456,6 +1495,7 @@
   updateCountdown();
   setInterval(updateCountdown, 1000);
   window.addEventListener('resize', resizeConfetti);
+  window.addEventListener('hashchange', applyGiftMode);
   resizeConfetti();
   applyGiftMode();
 })();

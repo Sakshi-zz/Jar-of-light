@@ -45,7 +45,7 @@ cd <repo-name>
 - `file://` links only work on your own computer; host the files online before clicking **Make gift link**.
 - Captions are capped at **140 characters**.
 - Gift links are generated directly on the page inside a modal with **Copy link**, **Open gift ↗**, and **Share** buttons, and are automatically compressed (`deflate-raw`) when supported by the browser (backward compatible with older links).
-- There is no fixed upload or URL-length cap in the app. Large static photos (JPEG/PNG/WebP) are automatically resized/optimized; GIFs are kept untouched for animation. Very large links may still be shortened by some chat apps (WhatsApp/SMS) or hit browser `localStorage` limits (~5 MB), so linked `https://` GIFs are great for keeping share links compact.
+- There is no fixed upload or URL-length cap in the app. Large static photos (JPEG/PNG/WebP) are automatically resized/optimized; GIFs are kept untouched for animation. Very large links may still be shortened by some chat apps (WhatsApp/SMS), so linked `https://` GIFs are great for keeping share links compact.
 - Optional GIPHY search uses your own free [GIPHY API key](https://developers.giphy.com/), stored only in your browser's `localStorage`.
 
 ## Keyboard shortcuts
